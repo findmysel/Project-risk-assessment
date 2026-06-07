@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>铜矿产业链智能风险评估系统 - 功能增强版</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 { color: #333; margin-bottom: 10px; }
+        .toolbar {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+        .btn-primary {
+            background: #667eea;
+            color: white;
+        }
+        .btn-primary:hover { background: #5568d3; }
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #333;
+        }
+        .btn-secondary:hover { background: #e0e0e0; }
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        .results {
+            margin-top: 30px;
+            padding: 20px;
+            background: #f9f9f9;
+            border-radius: 10px;
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+        }
+        .modal-content {
+            background: white;
+            margin: 5% auto;
+            padding: 30px;
+            border-radius: 10px;
+            width: 80%;
+            max-width: 800px;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .close {
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .history-item {
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            margin-bottom: 10px;
+            cursor: pointer;
+        }
+        .history-item:hover {
+            background: #f0f0f0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🛡️ 铜矿产业链智能风险评估系统</h1>
+        <p style="color: #666; margin-bottom: 20px;">功能增强版 - 支持历史记录、报告导出、批量评估</p>
+        
+        <!-- 工具栏 -->
+        <div class="toolbar">
+            <button class="btn-secondary" onclick="showHistory()">📋 历史记录</button>
+            <button class="btn-secondary" onclick="loadProject()">📂 加载项目</button>
+            <button class="btn-secondary" id="saveBtn" onclick="saveProject()" disabled>💾 保存项目</button>
+            <button class="btn-secondary" id="exportPdfBtn" onclick="exportPDF()" disabled>📄 导出PDF</button>
+            <button class="btn-secondary" id="exportExcelBtn" onclick="exportExcel()" disabled>📊 导出Excel</button>
+            <button class="btn-secondary" onclick="showTrend()">📈 风险趋势</button>
+        </div>
+        
+        <!-- 输入表单 -->
+        <div class="form-group">
+            <label>项目名称</label>
+            <input type="text" id="projectName" value="江西鹰潭铜矿开采项目" onchange="enableSave()">
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+            <div class="form-group">
+                <label>项目预算（万元）</label>
+                <input type="number" id="projectBudget" value="50000" onchange="enableSave()">
+            </div>
+            <div class="form-group">
+                <label>项目周期（月）</label>
+                <input type="number" id="projectDuration" value="36" onchange="enableSave()">
+            </div>
+        </div>
+        
+        <button class="btn-primary" onclick="assess()">🚀 执行风险评估</button>
+        <button class="btn-secondary" onclick="clearForm()">🔄 清空表单</button>
+        
+        <!-- 结果显示 -->
+        <div id="results" class="results" style="display:none;">
+            <h2>评估结果</h2>
+            <div id="resultContent"></div>
+        </div>
+    </div>
+    
+    <!-- 历史记录模态框 -->
+    <div id="historyModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('historyModal')">&times;</span>
+            <h2>历史评估记录</h2>
+            <div id="historyList"></div>
+        </div>
+    </div>
+    
+    <!-- 趋势图模态框 -->
+    <div id="trendModal" class="modal">
+        <div class="modal-content">
+            <span class="close" onclick="closeModal('trendModal')">&times;</span>
+            <h2>风险趋势分析</h2>
+            <canvas id="trendChart" style="max-height: 400px;"></canvas>
+        </div>
+    </div>
+    
+    <script>
+        let currentAssessment = null;
+        let history = JSON.parse(localStorage.getItem('assessmentHistory') || '[]');
+        let projects = JSON.parse(localStorage.getItem('savedProjects') || '[]');
+        let currentProjectId = null;
+        
+        function enableSave() {
+            document.getElementById('saveBtn').disabled = false;
+        }
+        
+        async function assess() {
+            const name = document.getElementById('projectName').value;
+            const budget = document.getElementById('projectBudget').value;
+            const duration = document.getElementById('projectDuration').value;
+            
+            if (!name || !budget || !duration) {
+                alert('请填写完整信息');
+                return;
+            }
+            
+            try {
+                const response = await fetch('http://localhost:5000/api/assess', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        name, 
+                        budget: parseFloat(budget), 
+                        duration: parseInt(duration),
+                        teamSize: 150,
+                        techComplexity: 7
+                    })
+                });
+                
+                if (!response.ok) throw new Error('评估失败');
+                
+                currentAssessment = await response.json();
+                displayResults(currentAssessment);
+                
+                // 保存到历史
+                history.push({
+                    timestamp: new Date().toISOString(),
+                    projectName: name,
+                    projectBudget: budget,
+                    projectDuration: duration,
+                    result: currentAssessment
+                });
+                localStorage.setItem('assessmentHistory', JSON.stringify(history));
+                
+                // 启用导出按钮
+                document.getElementById('exportPdfBtn').disabled = false;
+                document.getElementById('exportExcelBtn').disabled = false;
+                
+            } catch (error) {
+                alert('评估失败: ' + error.message + '\n\n请确保API服务器正在运行');
+            }
+        }
+        
+        function displayResults(result) {
+            const div = document.getElementById('resultContent');
+            div.innerHTML = `
+                <p><strong>总体风险评分:</strong> ${result.total_risk_score.toFixed(2)}</p>
+                <p><strong>风险等级:</strong> ${result.risk_level}</p>
+                <p><strong>资源风险:</strong> ${result.dimension_scores.resource.toFixed(2)}</p>
+                <p><strong>安全风险:</strong> ${result.dimension_scores.safety.toFixed(2)}</p>
+                <p><strong>市场风险:</strong> ${result.dimension_scores.market.toFixed(2)}</p>
+                <p><strong>环保风险:</strong> ${result.dimension_scores.environment.toFixed(2)}</p>
+                <p><strong>技术风险:</strong> ${result.dimension_scores.technology.toFixed(2)}</p>
+                <h3 style="margin-top: 20px;">管理建议:</h3>
+                <ul>
+                    ${result.recommendations.map(r => `<li>${r}</li>`).join('')}
+                </ul>
+            `;
+            document.getElementById('results').style.display = 'block';
+        }
+        
+        function saveProject() {
+            const project = {
+                id: currentProjectId || Date.now().toString(),
+                name: document.getElementById('projectName').value,
+                budget: document.getElementById('projectBudget').value,
+                duration: document.getElementById('projectDuration').value,
+                savedAt: new Date().toISOString(),
+                assessment: currentAssessment
+            };
+            
+            const index = projects.findIndex(p => p.id === project.id);
+            if (index >= 0) {
+                projects[index] = project;
+            } else {
+                projects.push(project);
+            }
+            
+            localStorage.setItem('savedProjects', JSON.stringify(projects));
+            currentProjectId = project.id;
+            alert('项目已保存！');
+            document.getElementById('saveBtn').disabled = true;
+        }
+        
+        function loadProject() {
+            if (projects.length === 0) {
+                alert('暂无已保存的项目');
+                return;
+            }
+            
+            const list = projects.map((p, i) => 
+                `${i + 1}. ${p.name} (${new Date(p.savedAt).toLocaleString()})`
+            ).join('\n');
+            
+            const selection = prompt(`选择项目（输入序号）:\n\n${list}`);
+            if (selection) {
+                const index = parseInt(selection) - 1;
+                if (index >= 0 && index < projects.length) {
+                    const p = projects[index];
+                    document.getElementById('projectName').value = p.name;
+                    document.getElementById('projectBudget').value = p.budget;
+                    document.getElementById('projectDuration').value = p.duration;
+                    currentProjectId = p.id;
+                    if (p.assessment) {
+                        currentAssessment = p.assessment;
+                        displayResults(p.assessment);
+                    }
+                    alert('项目已加载！');
+                }
+            }
+        }
+        
+        function showHistory() {
+            if (history.length === 0) {
+                alert('暂无历史记录');
+                return;
+            }
+            
+            const list = document.getElementById('historyList');
+            list.innerHTML = history.map((item, i) => `
+                <div class="history-item" onclick="loadHistory(${i})">
+                    <strong>${item.projectName}</strong><br>
+                    <small>${new Date(item.timestamp).toLocaleString()}</small><br>
+                    风险评分: ${item.result.total_risk_score.toFixed(2)}
+                </div>
+            `).reverse().join('');
+            
+            document.getElementById('historyModal').style.display = 'block';
+        }
+        
+        function loadHistory(index) {
+            const item = history[index];
+            document.getElementById('projectName').value = item.projectName;
+            document.getElementById('projectBudget').value = item.projectBudget;
+            document.getElementById('projectDuration').value = item.projectDuration;
+            currentAssessment = item.result;
+            displayResults(item.result);
+            closeModal('historyModal');
+        }
+        
+        function showTrend() {
+            if (history.length < 2) {
+                alert('历史记录不足');
+                return;
+            }
+            
+            const ctx = document.getElementById('trendChart').getContext('2d');
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: history.map(h => new Date(h.timestamp).toLocaleDateString()),
+                    datasets: [{
+                        label: '总体风险评分',
+                        data: history.map(h => h.result.total_risk_score),
+                        borderColor: '#667eea',
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: { y: { beginAtZero: true, max: 10 } }
+                }
+            });
+            
+            document.getElementById('trendModal').style.display = 'block';
+        }
+        
+        function exportPDF() {
+            if (!currentAssessment) {
+                alert('请先执行评估');
+                return;
+            }
+            
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            
+            doc.text('Risk Assessment Report', 20, 20);
+            doc.text(`Project: ${document.getElementById('projectName').value}`, 20, 30);
+            doc.text(`Risk Score: ${currentAssessment.total_risk_score.toFixed(2)}`, 20, 40);
+            doc.text(`Risk Level: ${currentAssessment.risk_level}`, 20, 50);
+            
+            doc.save('risk_report.pdf');
+            alert('PDF已导出！');
+        }
+        
+        function exportExcel() {
+            if (!currentAssessment) {
+                alert('请先执行评估');
+                return;
+            }
+            
+            const data = [
+                ['项目名称', document.getElementById('projectName').value],
+                ['总体风险评分', currentAssessment.total_risk_score.toFixed(2)],
+                ['风险等级', currentAssessment.risk_level],
+                ['资源风险', currentAssessment.dimension_scores.resource.toFixed(2)],
+                ['安全风险', currentAssessment.dimension_scores.safety.toFixed(2)],
+                ['市场风险', currentAssessment.dimension_scores.market.toFixed(2)],
+                ['环保风险', currentAssessment.dimension_scores.environment.toFixed(2)],
+                ['技术风险', currentAssessment.dimension_scores.technology.toFixed(2)]
+            ];
+            
+            const ws = XLSX.utils.aoa_to_sheet(data);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Risk Assessment');
+            XLSX.writeFile(wb, 'risk_report.xlsx');
+            
+            alert('Excel已导出！');
+        }
+        
+        function clearForm() {
+            document.getElementById('projectName').value = '';
+            document.getElementById('projectBudget').value = '';
+            document.getElementById('projectDuration').value = '';
+            currentProjectId = null;
+            currentAssessment = null;
+            document.getElementById('results').style.display = 'none';
+        }
+        
+        function closeModal(id) {
+            document.getElementById(id).style.display = 'none';
+        }
+        
+        window.onclick = function(event) {
+            if (event.target.classList.contains('modal')) {
+                event.target.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
